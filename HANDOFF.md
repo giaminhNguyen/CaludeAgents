@@ -11,13 +11,14 @@ Tài liệu này đủ để một người hoặc một coding agent tích hợ
 
 | Agent | Model (ID cố định) | Quyền tool | Giới hạn bổ sung |
 |---|---|---|---|
-| `commander` (main) | `claude-opus-5-5` | Toàn bộ tool của session | Chỉ được gọi 7 agent dưới đây |
+| `commander` (main) | `claude-opus-5-5` | Toàn bộ tool của session | Chỉ được gọi 8 agent dưới đây |
 | `searcher` | `claude-haiku-5-5` | Read, Grep, Glob, Bash, PowerShell, codegraph_explore | Shell chỉ chạy lệnh đọc (hook `searcher-routing`) |
 | `researcher` | `claude-haiku-5-5` | Read, Grep, Glob, WebFetch, WebSearch | Không có tool ghi, không có shell |
 | `developer` | `claude-sonnet-5-5` | Read, Edit, Write, Glob, Grep, Bash, PowerShell | — |
 | `debugger` | `claude-sonnet-5-5` | Read, Edit, Write, Glob, Grep, Bash, PowerShell | — |
 | `test-engineer` | `claude-sonnet-5-5` | Read, Edit, Write, Glob, Grep, Bash, PowerShell | Edit/Write chỉ vào file test (hook) |
 | `documentation-writer` | `claude-sonnet-5-5` | Read, Edit, Write, Glob, Grep | Edit/Write chỉ vào file tài liệu (hook), không có shell |
+| `commit-writer` | `claude-haiku-5-5` | Read | Chỉ đọc file staged diff do Commander đưa; không chạy lệnh, không commit |
 | `opus-auditor` | `claude-opus-5-5` | Read, Grep, Glob | Chỉ dùng cho Critical, không ghi, không chạy lệnh |
 
 Các quy tắc điều hành:
@@ -37,6 +38,7 @@ Chi tiết từng vai trò nằm trong body của file agent tương ứng ở `
 3. **Model ghi bằng ID đầy đủ** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`) để generation không đổi khi alias được trỏ sang model khác.
 4. **Searcher hiện có được giữ nguyên.** Bản trong repo là `searcher.md` gốc của User với ba chỉnh sửa nhỏ: mô tả đổi từ "Agent tra cứu duy nhất" thành "Agent tra cứu codebase" để phân vai với `researcher`; thêm dòng trạng thái `Done`/`Partial`/`Blocked` vào báo cáo; thêm giới hạn không gọi agent khác. Hook `searcher-routing.mjs` và bộ test của nó được copy nguyên văn. Đoạn CLAUDE.md "File lookup goes through `searcher`" cũng được giữ, chỉ bỏ cụm "note above" vì không còn đứng sau khối CodeGraph.
 5. **Không cài vào scope nào.** Repository là nguồn duy nhất; việc cài đặt do người tích hợp thực hiện theo mục 4.
+6. **Thêm worker `commit-writer`** (Haiku 5.5), nâng roster lên 8 subagent: 7 worker và Auditor. Agent này viết commit message tiếng Anh: subject ngắn ở imperative mood, tối đa 72 ký tự, body chỉ khi cần. Message không nhắc tới AI và không có trailer attribution. Agent không được đổi author/committer và không viết lại lịch sử. Agent chỉ có tool `Read`: Commander lưu output thô của `git diff --cached` ra file tạm rồi đưa đường dẫn, nên `commit-writer` không chạy được bất kỳ lệnh git nào. Diff trống hoặc không đủ thông tin thì agent trả `Blocked: ...`, không đoán. Commander dùng message như được trả về và tự commit. Giới hạn 3 subagent đồng thời giữ nguyên; worker khác không gọi được `commit-writer` (hook chặn mọi Agent call từ worker).
 
 ## 3. Nội dung bundle và đích cài đặt
 
@@ -44,7 +46,7 @@ Chi tiết từng vai trò nằm trong body của file agent tương ứng ở `
 
 | File trong repo | Đích | Cách đưa vào |
 |---|---|---|
-| `framework/agents/*.md` (8 file) | `{{CLAUDE_DIR}}/agents/` | Copy nguyên văn (không có placeholder). Nếu đích đã có `searcher.md`: diff trước, backup rồi mới thay. |
+| `framework/agents/*.md` (9 file) | `{{CLAUDE_DIR}}/agents/` | Copy nguyên văn (không có placeholder). Nếu đích đã có `searcher.md`: diff trước, backup rồi mới thay. |
 | `framework/hooks/agent-guard.ps1` | `{{CLAUDE_DIR}}/hooks/` | Copy. |
 | `framework/hooks/searcher-routing.mjs` (+ `.test.mjs`) | `{{CLAUDE_DIR}}/hooks/` | Copy nếu đích chưa có. Nếu đã có thì so sánh, không ghi đè mù. |
 | `framework/settings.json` | Merge vào `{{CLAUDE_DIR}}/settings.json` | **Merge từng key**, không thay file. Xem mục 4. |
@@ -70,12 +72,12 @@ Merge mảng hooks theo kiểu **thêm entry**, không thay mảng hiện có. G
    - Chạy `claude --version` và `claude --help`, xác nhận có `--agent` và setting `agent`.
    - Kiểm tra PowerShell (`powershell.exe` có sẵn trên Windows), Node (cần cho `searcher-routing.mjs`) và Git Bash (Claude Code trên Windows chạy hook command bằng Git Bash).
    - Xác định thư mục cấu hình thực tế: `%USERPROFILE%\.claude`, hoặc `CLAUDE_CONFIG_DIR` nếu biến này được đặt.
-   - Kiểm tra override: `<project>/.claude/settings*.json` có key `agent`; `<project>/.claude/agents/` có tên trùng với 8 agent của framework; managed settings của tổ chức.
+   - Kiểm tra override: `<project>/.claude/settings*.json` có key `agent`; `<project>/.claude/agents/` có tên trùng với 9 agent của framework; managed settings của tổ chức.
 2. **Backup** các file sẽ đụng (`settings.json`, `CLAUDE.md`, `agents/`, `hooks/`) ra thư mục ngoài repository, có timestamp. Không commit backup.
 3. **Copy và render**: copy agents và hooks. `{{CLAUDE_DIR}}` chỉ có trong `framework/settings.json`; thay bằng đường dẫn thật dùng dấu `/`.
 4. **Merge** `settings.json` và `CLAUDE.md` như mục 3. Sau khi ghi, parse lại JSON để chắc file hợp lệ. Ở chế độ `-p`, settings file sai sẽ bị **bỏ qua im lặng**.
 5. **Kiểm chứng** theo mục 6.
-6. **Rollback**: chép lại các file đã backup vào đúng chỗ, xóa các file framework mới thêm (`agents/{commander,researcher,developer,debugger,test-engineer,documentation-writer,opus-auditor}.md`, `hooks/agent-guard.ps1`). Thư mục trạng thái `%TEMP%\claude-agent-guard\` có thể xóa tự do.
+6. **Rollback**: chép lại các file đã backup vào đúng chỗ, xóa các file framework mới thêm (`agents/{commander,researcher,developer,debugger,test-engineer,documentation-writer,commit-writer,opus-auditor}.md`, `hooks/agent-guard.ps1`). Thư mục trạng thái `%TEMP%\claude-agent-guard\` có thể xóa tự do.
 
 ### Ánh xạ sang scope hoặc môi trường khác
 
@@ -95,9 +97,11 @@ Giữ nguyên hierarchy, vai trò, quyền, concurrency, retry và approval gate
 |---|---|---|
 | Main session là Commander/Opus | Setting `agent` + `model` trong frontmatter | Native. Bị override bởi `--agent` hoặc key `agent` ở project/local/managed (`agent-guard` cảnh báo trường hợp project/local). |
 | Model của worker | `model` (ID đầy đủ) trong frontmatter | Native. Bị override nếu Agent call truyền `model`, hoặc nếu `CLAUDE_CODE_SUBAGENT_MODEL` chỉ áp lên agent không khai model. `searcher-routing` còn kiểm model của searcher từ transcript. |
-| Chỉ gọi 7 agent | Hook `agent-guard` (PreToolUse Agent, fail-closed) | Hook. |
+| Chỉ gọi 8 agent | Hook `agent-guard` (PreToolUse Agent, fail-closed) | Hook. |
 | Worker không gọi agent | Không có `Agent` trong `tools` + `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` + hook | Native + hook. |
-| Read-only (searcher, researcher, auditor) | Không có tool Edit/Write. Searcher có shell nhưng chỉ lệnh đọc (allowlist `searcher-routing`). Researcher và Auditor không có shell. | Native + hook. |
+| Read-only (searcher, researcher, commit-writer, auditor) | Không có tool Edit/Write. Searcher có shell nhưng chỉ lệnh đọc (allowlist `searcher-routing`). Researcher, commit-writer và Auditor không có shell. | Native + hook. |
+| commit-writer không commit, không đổi identity hay lịch sử | Chỉ có tool `Read` | Native. |
+| Commit message không có AI attribution, đúng format | Body `commit-writer.md` + quy tắc Git trong `commander.md` | Instruction; E2E kiểm trên 4 loại diff. Commander commit bằng message trả về. |
 | test-engineer chỉ sửa test | Hook settings-level kiểm Edit/Write/NotebookEdit theo đường dẫn | **Best effort**: nhận dạng theo tên/thư mục test phổ biến. Không chặn ghi qua Bash/PowerShell. Commander phải review diff. |
 | documentation-writer chỉ sửa docs | Hook settings-level + không có shell | Hook theo đuôi file/thư mục docs. |
 | developer/debugger trong repository | Permission mặc định của Claude Code (ghi ngoài working directory phải hỏi) | Native, phụ thuộc permission mode của session. |
@@ -107,11 +111,12 @@ Giữ nguyên hierarchy, vai trò, quyền, concurrency, retry và approval gate
 
 ## 6. Kiểm chứng
 
-- `pwsh -NoProfile -File tests/agent-guard.tests.ps1 -Shell powershell` và `-Shell pwsh`: 48 case unit cho hook, gồm allowlist, chặn worker, giới hạn 3 kể cả burst song song, đường dẫn test/docs, cảnh báo override, fail-closed và fail-open.
+- `pwsh -NoProfile -File tests/agent-guard.tests.ps1 -Shell powershell` và `-Shell pwsh`: 50 case unit cho hook, gồm allowlist, chặn worker, giới hạn 3 kể cả burst song song, đường dẫn test/docs, cảnh báo override, fail-closed và fail-open.
 - `node --test framework/hooks/searcher-routing.test.mjs`: test có sẵn của Searcher.
 - `pwsh -NoProfile -File tests/e2e-sandbox.ps1`: session `claude -p` thật trong sandbox tạm, không ghi vào `~/.claude`, tốn API credit. Kiểm:
   - Main session là `commander` trên `claude-opus-5-5`.
-  - 7 agent chạy đúng model.
+  - 8 agent chạy đúng model.
+  - `commit-writer` viết message cho staged diff thật thuộc 4 loại (feature, bug fix, refactor, docs), kiểm subject ≤ 72 ký tự, imperative, không chung chung, đúng nội dung, không nhắc AI. Diff trống thì phải trả `Blocked`. Không phát sinh commit nào.
   - `general-purpose` bị từ chối.
   - Agent thứ 4 chạy song song bị từ chối.
   - Worker không gọi được agent; auditor và researcher không ghi được file.
@@ -120,7 +125,7 @@ Giữ nguyên hierarchy, vai trò, quyền, concurrency, retry và approval gate
 - Sau khi cài thật vào scope đích, cần kiểm thêm:
   - Chạy `claude doctor`.
   - Mở session mới ở một project không có `.claude/` và hỏi Commander danh sách agent.
-  - Xác nhận `/agents` liệt kê đủ 8 file.
+  - Xác nhận `/agents` liệt kê đủ 9 file.
 
 ## 7. Giới hạn đã biết
 

@@ -1,5 +1,5 @@
 # agent-guard.ps1 - enforces the Global Agent Framework rules that agent frontmatter cannot express:
-#   PreToolUse Agent        only the main session (Commander) may spawn, only the 7 registered agents, at most 3 active
+#   PreToolUse Agent        only the main session (Commander) may spawn, only the 8 registered agents, at most 3 active
 #   SubagentStart/Stop,     track active subagents per session (slot accounting for the limit above)
 #   PostToolUseFailure
 #   PreToolUse Edit/Write/  test-engineer: test files only; documentation-writer: doc files only (best effort, by path)
@@ -10,7 +10,7 @@
 param([string]$StateDir = (Join-Path ([IO.Path]::GetTempPath()) 'claude-agent-guard'))
 
 $ErrorActionPreference = 'Stop'
-$Allowed = @('searcher', 'researcher', 'developer', 'debugger', 'test-engineer', 'documentation-writer', 'opus-auditor')
+$Allowed = @('searcher', 'researcher', 'developer', 'debugger', 'test-engineer', 'documentation-writer', 'commit-writer', 'opus-auditor')
 $MaxActive = 3
 $PendingTtl = 120      # seconds a reservation waits for its SubagentStart (covers calls denied after this hook allowed them)
 $RunningTtl = 6 * 3600 # shortcut: a subagent killed without SubagentStop holds its slot this long; lower it if that happens

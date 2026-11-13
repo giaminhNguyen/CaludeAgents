@@ -34,6 +34,9 @@ try {
   # Workers cannot spawn
   $r = Invoke-Guard @{ hook_event_name = 'PreToolUse'; session_id = 's1'; tool_name = 'Agent'; agent_id = 'w1'; agent_type = 'developer'; tool_use_id = 'tw'; tool_input = @{ subagent_type = 'searcher' } }
   Check 'worker calling Agent denied' (Denied $r) $r.out
+  $r = Invoke-Guard @{ hook_event_name = 'PreToolUse'; session_id = 'cw'; tool_name = 'Agent'; agent_id = 'w1'; agent_type = 'developer'; tool_use_id = 'tcw'; tool_input = @{ subagent_type = 'commit-writer' } }
+  Check 'worker calling commit-writer denied' (Denied $r) $r.out
+  $r = Spawn 'commit-writer' 'tcw2' 'cw'; Check 'commander may call commit-writer' (Silent $r) $r.out
 
   # Concurrency: 3 allowed, 4th denied, slot frees on SubagentStop
   foreach ($i in 1..3) { $r = Spawn 'searcher' "t$i"; Check "spawn $i allowed" (Silent $r) $r.out }
