@@ -1,5 +1,5 @@
 # agent-guard.ps1 - enforces the Global Agent Framework rules that agent frontmatter cannot express:
-#   PreToolUse Agent        only the main session (Commander) may spawn, only the 8 registered agents, at most 3 active
+#   PreToolUse Agent        only the main session may spawn; any agent type except the commander profile; at most 3 active
 #   SubagentStart/Stop,     track active subagents per session (slot accounting for the limit above)
 #   PostToolUseFailure
 #   PreToolUse Edit/Write/  test-engineer: test files only; documentation-writer: doc files only (best effort, by path)
@@ -58,7 +58,7 @@ try {
   if ($evt -eq 'PreToolUse' -and $in.tool_name -eq 'Agent') {
     if ($in.agent_id) { Deny "only the Commander (main session) may call agents. Worker '$($in.agent_type)' must report this need back to the Commander instead." }
     $type = [string]$in.tool_input.subagent_type
-    if ($Allowed -cnotcontains $type) { Deny "'$type' is not a registered framework agent. Allowed: $($Allowed -join ', ')." }
+    if ($type -eq 'commander') { Deny "'commander' is the main-session profile and cannot run as a subagent. Delegate to a worker instead." }
     $busy = Update-Slots $in.session_id {
       param($slots, $now)
       if ($slots.Count -ge $MaxActive) { return (@($slots | ForEach-Object { $_.type }) -join ', ') }

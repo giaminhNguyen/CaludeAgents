@@ -1,26 +1,13 @@
-// Run: node --test "C:/Users/minhng/.claude/hooks/searcher-routing.test.mjs"
+// Run: node --test framework/hooks/searcher-routing.test.mjs
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { MODEL, postToolUse, preToolUse, shellDenied, shellLookup } from './searcher-routing.mjs';
+import { MODEL, postToolUse, preToolUse, shellDenied } from './searcher-routing.mjs';
 
-const decision = (call, env = {}) => preToolUse(call, env)?.hookSpecificOutput?.permissionDecision ?? 'pass';
+const decision = (call) => preToolUse(call)?.hookSpecificOutput?.permissionDecision ?? 'pass';
 const sub = { agent_id: 'a1', agent_type: 'searcher' };
-
-for (const command of [
-  'cat f', 'cat "f g"', 'head -5 f', 'grep -rn a .', 'rg a', 'find . -name x', 'ls -la', 'cd x && ls', 'sed -n 1,2p f',
-  'cat f | grep x', 'x=$(cat f)', 'FOO=1 cat f', '/usr/bin/cat f', 'C:/tools/rg.exe a', 'echo a | xargs cat', 'for f in $(find .); do :; done',
-  'git grep a', 'git -C p ls-files', 'codegraph explore Foo', 'codegraph.cmd explore Foo',
-  'Get-Content f', 'gc f', '$a = Get-Content f', 'Get-ChildItem -Recurse', 'Select-String a f', "[IO.File]::ReadAllText('f')", 'if (Test-Path x) { Get-Content x }',
-]) test(`denies: ${command}`, () => assert.notEqual(shellLookup(command), null));
-
-for (const command of [
-  'npm test 2>&1 | tail -20', 'git log | head', 'dotnet test | grep FAIL', 'node --test', 'git status', 'git diff', 'git log --grep=x',
-  'mkdir x && cd x', 'sed -i s/a/b/ f', 'echo "grep this; cat that"', "echo 'it; ls'", 'Test-Path x', '# cat f',
-  "git commit -m \"$(cat <<'EOF'\nsubject; cat the file\nls here\nEOF\n)\"", 'cat > f <<EOF\nls\nEOF', 'codegraph status',
-]) test(`allows: ${command.split('\n')[0]}`, () => assert.equal(shellLookup(command), null));
 
 for (const command of [
   'cat f', 'cat "a b.txt"', 'head -5 f', 'tail -n 3 f', 'grep -rn "a b" src', 'rg --glob="*.cs" -n Foo', 'find . -name "*.cs"', 'fd foo', 'ls -la', 'tree -L 2', 'wc -l f',
@@ -71,22 +58,21 @@ test('searcher shell is allowed only through the guard, with git locks off', () 
   assert.equal(decision({ tool_name: 'Bash', tool_input: {}, agent_id: 'a2', agent_type: 'gameplay-programmer' }), 'pass');
 });
 
-test('main thread lookups are denied', () => {
-  for (const tool of ['Grep', 'Glob', 'mcp__codegraph__codegraph_explore', 'mcp__ai-game-developer__script-read']) {
-    assert.equal(decision({ tool_name: tool, tool_input: {} }), 'deny', tool);
+test('the main session may read, search and run diagnostics itself', () => {
+  for (const tool of ['Read', 'Grep', 'Glob', 'mcp__codegraph__codegraph_explore']) {
+    assert.equal(decision({ tool_name: tool, tool_input: { file_path: 'a.cs', pattern: 'x' }, agent_type: 'commander' }), 'pass', tool);
   }
-  assert.equal(decision({ tool_name: 'Read', tool_input: { file_path: 'a.cs' } }), 'deny');
-  assert.equal(decision({ tool_name: 'Read', tool_input: { file_path: 'a.cs', limit: 50 } }), 'deny');
+  for (const command of ['cat a.cs', 'rg Foo', 'git log --oneline', 'claude --version', 'git --version', 'Get-Content a.cs', '$PSVersionTable.PSVersion']) {
+    assert.equal(decision({ tool_name: 'PowerShell', tool_input: { command } }), 'pass', command);
+    assert.equal(decision({ tool_name: 'Bash', tool_input: { command }, agent_type: 'commander' }), 'pass', command);
+  }
 });
 
-test('edit stamp and images stay readable in the main thread', () => {
-  assert.equal(decision({ tool_name: 'Read', tool_input: { file_path: 'a.cs', limit: 1 } }), 'pass');
-  assert.equal(decision({ tool_name: 'Read', tool_input: { file_path: 'shot.PNG' } }), 'pass');
-});
-
-test('non-lookup tools and every subagent pass', () => {
+test('other agents and tools pass', () => {
   assert.equal(decision({ tool_name: 'Edit', tool_input: {} }), 'pass');
-  assert.equal(decision({ tool_name: 'Agent', tool_input: { subagent_type: 'gameplay-programmer' } }), 'pass');
+  for (const subagent_type of ['searcher', 'Explore', 'general-purpose']) {
+    assert.equal(decision({ tool_name: 'Agent', tool_input: { subagent_type } }), 'pass', subagent_type);
+  }
   assert.equal(decision({ tool_name: 'Read', tool_input: { file_path: 'a.cs' }, agent_id: 'a2', agent_type: 'gameplay-programmer' }), 'pass');
   assert.equal(decision({ tool_name: 'Grep', tool_input: { pattern: 'x' }, ...sub }), 'pass');
 });
@@ -98,19 +84,6 @@ test('searcher cannot read secret paths', () => {
   assert.equal(decision({ tool_name: 'Grep', tool_input: { pattern: 'x', path: 'a/.env' }, ...sub }), 'deny');
   assert.equal(decision({ tool_name: 'Read', tool_input: { file_path: 'a/Environment.cs' }, ...sub }), 'pass');
   assert.equal(decision({ tool_name: 'Read', tool_input: { file_path: 'a/KeyMap.cs' }, ...sub }), 'pass');
-});
-
-test('Agent calls are normalised to searcher on the pinned model', () => {
-  for (const subagent_type of ['searcher', 'Explore']) {
-    const out = preToolUse({ tool_name: 'Agent', tool_input: { subagent_type, prompt: 'p', model: 'opus', run_in_background: true } }, {});
-    assert.deepEqual(out.hookSpecificOutput.updatedInput, { subagent_type: 'searcher', prompt: 'p', run_in_background: false });
-  }
-});
-
-test('a global subagent model override is refused, not obeyed', () => {
-  const call = { tool_name: 'Agent', tool_input: { subagent_type: 'searcher' } };
-  assert.equal(decision(call, { CLAUDE_CODE_SUBAGENT_MODEL: 'opus' }), 'deny');
-  assert.equal(decision(call, { CLAUDE_CODE_SUBAGENT_MODEL: MODEL }), 'allow');
 });
 
 test('post check names the wrong model and reports what it could not verify', () => {

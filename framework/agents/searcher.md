@@ -1,6 +1,6 @@
 ---
 name: searcher
-description: Agent tra cứu codebase, chỉ đọc, chạy bằng Haiku 5.5. Tự động dùng cho MỌI việc tìm file/đường dẫn, tìm nội dung (glob/grep/ripgrep), đọc hoặc trích xuất nội dung file, chạy lệnh đọc và tìm kiếm (cat, rg, find, git log/show/diff...), kể cả khi chỉ là bước phụ của một tác vụ coding và câu hỏi nhỏ chỉ cần một lần tìm. Không dùng để sửa hay tạo file, thiết kế, hay đưa ra quyết định kiến trúc.
+description: Agent tra cứu codebase, chỉ đọc, chạy bằng Haiku 5.5. Dùng khi cần tìm file/đường dẫn, symbol, dependency, luồng xử lý trên phạm vi rộng, hoặc muốn giữ context của Commander gọn (glob/grep/ripgrep, đọc và trích đoạn file, git log/show/diff). Không dùng để sửa hay tạo file, thiết kế, hay đưa ra quyết định kiến trúc.
 model: claude-haiku-5-5
 tools: Read, Grep, Glob, Bash, PowerShell, mcp__codegraph__codegraph_explore
 ---

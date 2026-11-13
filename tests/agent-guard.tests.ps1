@@ -24,12 +24,12 @@ function Start-Sub([string]$type, [string]$id, [string]$session = 's1') { Invoke
 function Stop-Sub([string]$type, [string]$id, [string]$session = 's1') { Invoke-Guard @{ hook_event_name = 'SubagentStop'; session_id = $session; agent_type = $type; agent_id = $id } }
 
 try {
-  # Allowlist
-  $r = Spawn 'general-purpose' 't0'; Check 'unregistered agent denied' (Denied $r) $r.out
-  $r = Spawn 'Explore' 't0b'; Check 'built-in Explore denied' (Denied $r) $r.out
+  # Built-in and plugin agents stay usable; only the commander profile is refused as a subagent
+  foreach ($t in 'general-purpose', 'Explore', 'Plan', 'claude-code-guide', 'some-plugin:agent') {
+    $r = Spawn $t "c-$t" 'compat'; Check "$t allowed" (Silent $r) $r.out
+    [void](Invoke-Guard @{ hook_event_name = 'PostToolUseFailure'; session_id = 'compat'; tool_name = 'Agent'; tool_use_id = "c-$t" })
+  }
   $r = Spawn 'commander' 't0c'; Check 'commander cannot be spawned as subagent' (Denied $r) $r.out
-  $r = Spawn '' 't0d'; Check 'missing subagent_type denied' (Denied $r) $r.out
-  $r = Spawn 'Searcher' 't0e'; Check 'allowlist is case-sensitive' (Denied $r) $r.out
 
   # Workers cannot spawn
   $r = Invoke-Guard @{ hook_event_name = 'PreToolUse'; session_id = 's1'; tool_name = 'Agent'; agent_id = 'w1'; agent_type = 'developer'; tool_use_id = 'tw'; tool_input = @{ subagent_type = 'searcher' } }
