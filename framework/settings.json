@@ -1,33 +1,22 @@
 {
   "agent": "commander",
   "env": {
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3",
     "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1"
   },
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
-          { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{{CLAUDE_DIR}}/hooks/agent-guard.ps1\"", "timeout": 30 }
+          { "type": "command", "command": "node \"{{CLAUDE_DIR}}/hooks/agent-guard.mjs\"", "timeout": 15 }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "^Agent$",
+        "matcher": "^(Agent|Edit|Write|NotebookEdit|Bash|PowerShell)$",
         "hooks": [
-          { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{{CLAUDE_DIR}}/hooks/agent-guard.ps1\" || exit 2", "timeout": 30 }
-        ]
-      },
-      {
-        "matcher": "^(Edit|Write|NotebookEdit)$",
-        "hooks": [
-          { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{{CLAUDE_DIR}}/hooks/agent-guard.ps1\"", "timeout": 30 }
-        ]
-      },
-      {
-        "matcher": "^(Read|Grep|Glob|Bash|PowerShell)$",
-        "hooks": [
-          { "type": "command", "command": "input=$(cat); printf %s \"$input\" | node \"{{CLAUDE_DIR}}/hooks/searcher-routing.mjs\"; rc=$?; if [ $rc -ne 0 ] && printf %s \"$input\" | grep -Eq '\"agent_type\": *\"searcher\"'; then echo 'searcher-routing unavailable: refused for searcher' >&2; exit 2; fi; exit $rc", "timeout": 10 }
+          { "type": "command", "command": "input=$(cat); printf %s \"$input\" | node \"{{CLAUDE_DIR}}/hooks/agent-guard.mjs\"; rc=$?; if [ $rc -ne 0 ] && printf %s \"$input\" | grep -q '\"agent_id\"'; then echo 'agent-guard unavailable: refused for a subagent' >&2; exit 2; fi; exit $rc", "timeout": 15 }
         ]
       }
     ],
@@ -35,29 +24,23 @@
       {
         "matcher": "^Agent$",
         "hooks": [
-          { "type": "command", "command": "node \"{{CLAUDE_DIR}}/hooks/searcher-routing.mjs\"", "timeout": 10 }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "^Agent$",
-        "hooks": [
-          { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{{CLAUDE_DIR}}/hooks/agent-guard.ps1\"", "timeout": 30 }
+          { "type": "command", "command": "node \"{{CLAUDE_DIR}}/hooks/agent-guard.mjs\"", "timeout": 15 }
         ]
       }
     ],
     "SubagentStart": [
       {
+        "matcher": "^(test-engineer|documentation-writer)$",
         "hooks": [
-          { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{{CLAUDE_DIR}}/hooks/agent-guard.ps1\"", "timeout": 30 }
+          { "type": "command", "command": "node \"{{CLAUDE_DIR}}/hooks/agent-guard.mjs\"", "timeout": 15 }
         ]
       }
     ],
     "SubagentStop": [
       {
+        "matcher": "^(test-engineer|documentation-writer)$",
         "hooks": [
-          { "type": "command", "command": "powershell -NoProfile -ExecutionPolicy Bypass -File \"{{CLAUDE_DIR}}/hooks/agent-guard.ps1\"", "timeout": 30 }
+          { "type": "command", "command": "node \"{{CLAUDE_DIR}}/hooks/agent-guard.mjs\"", "timeout": 15 }
         ]
       }
     ]
