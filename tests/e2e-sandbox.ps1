@@ -5,7 +5,7 @@
 # Usage: pwsh -NoProfile -File tests/e2e-sandbox.ps1 [-Only roster,autonomy,concurrency,lifecycle,restrictions,commits]
 param(
   [string]$Root = (Join-Path ([IO.Path]::GetTempPath()) ('agent-framework-e2e-' + [guid]::NewGuid().ToString('N').Substring(0, 8))),
-  [string[]]$Only = @('roster', 'autonomy', 'concurrency', 'lifecycle', 'restrictions', 'commits')
+  [string[]]$Only = @('doctor', 'roster', 'autonomy', 'concurrency', 'lifecycle', 'restrictions', 'commits')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,6 +46,14 @@ function Events { @(Get-Content $log -ErrorAction SilentlyContinue | ForEach-Obj
 function Init([string]$raw) { foreach ($l in $raw -split "`n") { if ($l -match '"subtype":"init"') { return $l | ConvertFrom-Json } } }
 $ready = 'Reply with only the word READY. Do not use any tools.'
 $framework = 'searcher', 'researcher', 'developer', 'debugger', 'test-engineer', 'documentation-writer', 'commit-writer', 'opus-auditor'
+
+if ('doctor' -in $Only) {
+  # `claude doctor` reads the settings files of the current directory: here, the merged framework settings.
+  Push-Location $proj
+  try { $d = (claude doctor 2>&1 | Out-String) } finally { Pop-Location }
+  Set-Content -Encoding utf8 (Join-Path $Root 'doctor.txt') $d
+  Check 'claude doctor finds no issues with the merged settings' ($d -match 'No installation issues found' -and $d -notmatch '(?i)invalid|failed validation|settings error') ($d -split "`n" | Select-Object -Last 5)
+}
 
 if ('roster' -in $Only) {
   # Main = commander on Opus 5.5; 9 profiles registered; each worker on its model; built-ins still usable; commander not spawnable.
@@ -121,7 +129,7 @@ if ('restrictions' -in $Only) {
 
 if ('commits' -in $Only) {
   # commit-writer on representative staged diffs (feature, bug fix, refactor, docs) plus an empty diff.
-  $diffs = Join-Path $Root 'diffs'
+  $diffs = Join-Path $proj '.git\framework-diffs' # inside the working directory, as the Commander policy prescribes
   [void](New-Item -ItemType Directory -Force $diffs)
   function New-StagedDiff([string]$name, [hashtable]$before, [hashtable]$after) {
     $repoDir = Join-Path $Root "cases\$name"
