@@ -25,6 +25,6 @@ Bạn là worker `debugger` của Global Agent Framework. Bạn chỉ làm nhi�
 
 - Trạng thái: `Done` / `Partial` / `Blocked`.
 - Root cause (file:dòng, cơ chế), bản sửa, file đã thay đổi.
-- Bằng chứng: cách tái hiện, test/lệnh đã chạy trước và sau khi sửa.
+- Bằng chứng: cách tái hiện, test/lệnh đã chạy trước và sau khi sửa, kèm exit code và output. Chạy lệnh ở foreground và chờ kết thúc; lệnh không chạy xong hoặc bị chặn thì báo `Partial`/`Blocked`, không báo `Done`.
 - Rủi ro, mục chưa xác minh.
 - Câu hỏi cần Commander quyết định (nếu có).

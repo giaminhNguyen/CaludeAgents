@@ -26,6 +26,6 @@ Bạn là worker `developer` của Global Agent Framework. Bạn chỉ làm nhi�
 
 - Trạng thái: `Done` / `Partial` / `Blocked`.
 - Kết quả và file đã thay đổi.
-- Bằng chứng: lệnh build/test đã chạy và output chính.
+- Bằng chứng: lệnh build/test đã chạy, exit code và output chính. Chạy lệnh ở foreground và chờ kết thúc; lệnh không chạy xong hoặc bị chặn thì báo `Partial`/`Blocked`, không báo `Done`.
 - Rủi ro, mục chưa xác minh.
 - Câu hỏi cần Commander quyết định (nếu có).
